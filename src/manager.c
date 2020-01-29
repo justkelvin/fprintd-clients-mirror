@@ -129,7 +129,7 @@ device_removed_cb (FprintManager *manager, FpDevice *device, FpContext *context)
 	GSList *item;
 
 	for (item = priv->dev_registry; item; item = item->next) {
-		FprintDevice *rdev;
+		g_autoptr(FprintDevice) rdev = NULL;
 		g_autoptr(FpDevice) dev = NULL;
 
 		rdev = item->data;
@@ -143,7 +143,6 @@ device_removed_cb (FprintManager *manager, FpDevice *device, FpContext *context)
 		dbus_g_connection_unregister_g_object(fprintd_dbus_conn, G_OBJECT(rdev));
 
 		g_signal_handlers_disconnect_by_data (rdev, manager);
-		g_object_unref (rdev);
 
 		/* We cannot continue to iterate at this point, but we don't need to either */
 		break;
@@ -202,7 +201,7 @@ static gboolean fprint_manager_get_devices(FprintManager *manager,
 	GPtrArray **devices, GError **error)
 {
 	FprintManagerPrivate *priv = fprint_manager_get_instance_private (manager);
-	GSList *elem;
+	g_autoptr(GSList) elem = NULL;
 	GSList *l;
 	int num_open;
 	GPtrArray *devs;
@@ -217,8 +216,6 @@ static gboolean fprint_manager_get_devices(FprintManager *manager,
 			g_ptr_array_add(devs, get_device_path(rdev));
 		}
 	}
-
-	g_slist_free(elem);
 
 	*devices = devs;
 	return TRUE;
