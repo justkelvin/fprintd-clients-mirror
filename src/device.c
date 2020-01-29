@@ -404,7 +404,7 @@ _fprint_device_check_claimed (FprintDevice *rdev,
 			      GError **error)
 {
 	FprintDevicePrivate *priv = fprint_device_get_instance_private(rdev);
-	char *sender;
+	g_autofree char *sender = NULL;
 	gboolean retval;
 
 	/* The device wasn't claimed, exit */
@@ -416,7 +416,6 @@ _fprint_device_check_claimed (FprintDevice *rdev,
 
 	sender = dbus_g_method_get_sender (context);
 	retval = g_str_equal (sender, priv->session->sender);
-	g_free (sender);
 
 	if (retval == FALSE ||
 	    priv->session->context != NULL) {
@@ -431,15 +430,14 @@ static gboolean
 _fprint_device_check_polkit_for_action (FprintDevice *rdev, DBusGMethodInvocation *context, const char *action, GError **error)
 {
 	FprintDevicePrivate *priv = fprint_device_get_instance_private(rdev);
-	char *sender;
-	PolkitSubject *subject;
-	PolkitAuthorizationResult *result;
-	GError *_error = NULL;
+	g_autofree char *sender = NULL;
+	g_autoptr(GError) _error = NULL;
+	g_autoptr(PolkitAuthorizationResult) result = NULL;
+	g_autoptr(PolkitSubject) subject = NULL;
 
 	/* Check that caller is privileged */
 	sender = dbus_g_method_get_sender (context);
 	subject = polkit_system_bus_name_new (sender);
-	g_free (sender);
 
 	result = polkit_authority_check_authorization_sync (priv->auth,
                                                             subject,
@@ -447,13 +445,10 @@ _fprint_device_check_polkit_for_action (FprintDevice *rdev, DBusGMethodInvocatio
 							    NULL,
                                                             POLKIT_CHECK_AUTHORIZATION_FLAGS_ALLOW_USER_INTERACTION,
 					                    NULL, &_error);
-	g_object_unref (subject);
-
 	if (result == NULL) {
 		g_set_error (error, FPRINT_ERROR,
 			     FPRINT_ERROR_PERMISSION_DENIED,
 			     "Not Authorized: %s", _error->message);
-		g_error_free (_error);
 		return FALSE;
 	}
 
@@ -461,11 +456,8 @@ _fprint_device_check_polkit_for_action (FprintDevice *rdev, DBusGMethodInvocatio
 		g_set_error (error, FPRINT_ERROR,
 			     FPRINT_ERROR_PERMISSION_DENIED,
 			     "Not Authorized: %s", action);
-		g_object_unref (result);
 		return FALSE;
 	}
-
-	g_object_unref (result);
 
 	return TRUE;
 }
@@ -492,9 +484,9 @@ _fprint_device_check_for_username (FprintDevice *rdev,
 				   char **ret_sender,
 				   GError **error)
 {
+	g_autofree char *sender = NULL;
 	DBusConnection *conn;
 	DBusError dbus_error;
-	char *sender;
 	unsigned long uid;
 	struct passwd *user;
 
@@ -505,14 +497,12 @@ _fprint_device_check_for_username (FprintDevice *rdev,
 	uid = dbus_bus_get_unix_user (conn, sender, &dbus_error);
 
 	if (dbus_error_is_set(&dbus_error)) {
-		g_free (sender);
 		dbus_set_g_error (error, &dbus_error);
 		return NULL;
 	}
 
 	user = getpwuid (uid);
 	if (user == NULL) {
-		g_free (sender);
 		g_set_error(error, FPRINT_ERROR, FPRINT_ERROR_INTERNAL,
 			    "Failed to get information about user UID %lu", uid);
 		return NULL;
@@ -523,23 +513,18 @@ _fprint_device_check_for_username (FprintDevice *rdev,
 	 * anyway */
 	if (username == NULL || *username == '\0' || g_str_equal (username, user->pw_name)) {
 		if (ret_sender != NULL)
-			*ret_sender = sender;
-		else
-			g_free (sender);
+			*ret_sender = g_steal_pointer (&sender);
 		return g_strdup (user->pw_name);
 	}
 
 	/* If we're not allowed to set a different username,
 	 * then fail */
 	if (_fprint_device_check_polkit_for_action (rdev, context, "net.reactivated.fprint.device.setusername", error) == FALSE) {
-		g_free (sender);
 		return NULL;
 	}
 
 	if (ret_sender != NULL)
-		*ret_sender = sender;
-	else
-		g_free (sender);
+		*ret_sender = g_steal_pointer (&sender);
 
 	return g_strdup (username);
 }
@@ -621,30 +606,27 @@ static void fprint_device_claim(FprintDevice *rdev,
 				DBusGMethodInvocation *context)
 {
 	FprintDevicePrivate *priv = fprint_device_get_instance_private(rdev);
-	GError *error = NULL;
-	char *sender, *user;
+	g_autoptr(GError) error = NULL;
+	g_autofree char *sender = NULL;
+	g_autofree char *user = NULL;
 
 	/* Is it already claimed? */
 	if (priv->session) {
 		g_set_error(&error, FPRINT_ERROR, FPRINT_ERROR_ALREADY_IN_USE,
 			    "Device was already claimed");
 		dbus_g_method_return_error(context, error);
-		g_error_free(error);
 		return;
 	}
 
 	g_assert_null(priv->session);
 
-	sender = NULL;
 	user = _fprint_device_check_for_username (rdev,
 						  context,
 						  username,
 						  &sender,
 						  &error);
 	if (user == NULL) {
-		g_free (sender);
 		dbus_g_method_return_error (context, error);
-		g_error_free (error);
 		return;
 	}
 
@@ -652,10 +634,7 @@ static void fprint_device_claim(FprintDevice *rdev,
 						     "net.reactivated.fprint.device.verify",
 						     "net.reactivated.fprint.device.enroll",
 						     &error) == FALSE) {
-		g_free (sender);
-		g_free (user);
 		dbus_g_method_return_error (context, error);
-		g_error_free (error);
 		return;
 	}
 
@@ -663,8 +642,8 @@ static void fprint_device_claim(FprintDevice *rdev,
 
 	priv->session = g_new0(SessionData, 1);
 	priv->session->context = context;
-	priv->session->username = user;
-	priv->session->sender = sender;
+	priv->session->username = g_steal_pointer (&user);
+	priv->session->sender = g_steal_pointer (&sender);
 
 	g_debug ("user '%s' claiming the device: %d", priv->session->username, priv->id);
 
@@ -676,8 +655,8 @@ static void dev_close_cb(FpDevice *dev, GAsyncResult *res, void *user_data)
 	g_autoptr(GError) error = NULL;
 	FprintDevice *rdev = user_data;
 	FprintDevicePrivate *priv = fprint_device_get_instance_private(rdev);
-	g_autoptr(SessionData) session = g_steal_pointer(&priv->session);
-	DBusGMethodInvocation *context = g_steal_pointer(&session->context);
+	g_autoptr(SessionData) session = g_steal_pointer (&priv->session);
+	DBusGMethodInvocation *context = g_steal_pointer (&session->context);
 
 	if (!fp_device_close_finish (dev, res, &error)) {
 		g_autoptr(GError) dbus_error = NULL;
@@ -698,11 +677,10 @@ static void fprint_device_release(FprintDevice *rdev,
 	DBusGMethodInvocation *context)
 {
 	FprintDevicePrivate *priv = fprint_device_get_instance_private(rdev);
-	GError *error = NULL;
+	g_autoptr(GError) error = NULL;
 
 	if (_fprint_device_check_claimed(rdev, context, &error) == FALSE) {
 		dbus_g_method_return_error (context, error);
-		g_error_free(error);
 		return;
 	}
 
@@ -712,7 +690,6 @@ static void fprint_device_release(FprintDevice *rdev,
 						     "net.reactivated.fprint.device.enroll",
 						     &error) == FALSE) {
 		dbus_g_method_return_error (context, error);
-		g_error_free(error);
 		return;
 	}
 
@@ -861,7 +838,7 @@ static void fprint_device_verify_start(FprintDevice *rdev,
 	}
 
 	if (finger_num == -1) {
-		GSList *prints;
+		g_autoptr(GSList) prints = NULL;
 
 		prints = store.discover_prints(priv->dev, priv->session->username);
 		if (prints == NULL) {
@@ -886,7 +863,6 @@ static void fprint_device_verify_start(FprintDevice *rdev,
 		} else {
 			finger_num = GPOINTER_TO_INT (prints->data);
 		}
-		g_slist_free(prints);
 	}
 
 	if (fp_device_supports_identify (priv->dev) && finger_num == -1) {
@@ -940,17 +916,15 @@ static void fprint_device_verify_stop(FprintDevice *rdev,
 	DBusGMethodInvocation *context)
 {
 	FprintDevicePrivate *priv = fprint_device_get_instance_private(rdev);
-	GError *error = NULL;
+	g_autoptr(GError) error = NULL;
 
 	if (_fprint_device_check_claimed(rdev, context, &error) == FALSE) {
 		dbus_g_method_return_error (context, error);
-		g_error_free(error);
 		return;
 	}
 
 	if (_fprint_device_check_polkit_for_action (rdev, context, "net.reactivated.fprint.device.verify", &error) == FALSE) {
 		dbus_g_method_return_error (context, error);
-		g_error_free(error);
 		return;
 	}
 
@@ -958,13 +932,11 @@ static void fprint_device_verify_stop(FprintDevice *rdev,
 		g_set_error(&error, FPRINT_ERROR, FPRINT_ERROR_NO_ACTION_IN_PROGRESS,
 			    "No verification in progress");
 		dbus_g_method_return_error(context, error);
-		g_error_free (error);
 		return;
 	} else if (priv->current_action == ACTION_ENROLL) {
 		g_set_error(&error, FPRINT_ERROR, FPRINT_ERROR_ALREADY_IN_USE,
 			    "Enrollment in progress");
 		dbus_g_method_return_error(context, error);
-		g_error_free (error);
 		return;
 	}
 
@@ -1012,7 +984,8 @@ static gboolean try_delete_print(FprintDevice *rdev)
 
 	for (user = users; user; user = user->next) {
 		const char *username = user->data;
-		GSList *fingers, *finger;
+		g_autoptr(GSList) fingers = NULL;
+		GSList *finger;
 
 		fingers = store.discover_prints (priv->dev, username);
 
@@ -1037,8 +1010,6 @@ static gboolean try_delete_print(FprintDevice *rdev)
 			/* Found an equal print, remove it */
 			g_ptr_array_remove_index (device_prints, index);
 		}
-
-		g_slist_free (fingers);
 	}
 
 	g_slist_free_full (users, g_free);
@@ -1062,13 +1033,17 @@ static gboolean try_delete_print(FprintDevice *rdev)
 	return TRUE;
 }
 
+#if !GLIB_CHECK_VERSION (2, 63, 3)
+G_DEFINE_AUTOPTR_CLEANUP_FUNC (GDate, g_date_free);
+#endif
+
 static FpPrint*
 fprint_device_create_enroll_template(FprintDevice *rdev, gint finger_num)
 {
 	FprintDevicePrivate *priv = fprint_device_get_instance_private(rdev);
+	g_autoptr(GDateTime) datetime = NULL;
+	g_autoptr(GDate) date = NULL;
 	FpPrint *template = NULL;
-	GDateTime *datetime = NULL;
-	GDate *date = NULL;
 	gint year, month, day;
 
 	template = fp_print_new (priv->dev);
@@ -1078,8 +1053,6 @@ fprint_device_create_enroll_template(FprintDevice *rdev, gint finger_num)
 	g_date_time_get_ymd (datetime, &year, &month, &day);
 	date = g_date_new_dmy (day, month, year);
 	fp_print_set_enroll_date (template, date);
-	g_date_free (date);
-	g_date_time_unref (datetime);
 
 	return template;
 }
@@ -1204,17 +1177,15 @@ static void fprint_device_enroll_stop(FprintDevice *rdev,
 	DBusGMethodInvocation *context)
 {
 	FprintDevicePrivate *priv = fprint_device_get_instance_private(rdev);
-	GError *error = NULL;
+	g_autoptr(GError) error = NULL;
 
 	if (_fprint_device_check_claimed(rdev, context, &error) == FALSE) {
 		dbus_g_method_return_error (context, error);
-		g_error_free (error);
 		return;
 	}
 
 	if (_fprint_device_check_polkit_for_action (rdev, context, "net.reactivated.fprint.device.enroll", &error) == FALSE) {
 		dbus_g_method_return_error (context, error);
-		g_error_free (error);
 		return;
 	}
 
@@ -1231,7 +1202,6 @@ static void fprint_device_enroll_stop(FprintDevice *rdev,
 		} else
 			g_assert_not_reached ();
 		dbus_g_method_return_error(context, error);
-		g_error_free (error);
 		return;
 	}
 
@@ -1250,11 +1220,12 @@ static void fprint_device_list_enrolled_fingers(FprintDevice *rdev,
 						DBusGMethodInvocation *context)
 {
 	FprintDevicePrivate *priv = fprint_device_get_instance_private(rdev);
-	GError *error = NULL;
-	GSList *prints;
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GSList) prints = NULL;
+	g_autofree char *user = NULL;
+	g_autofree char *sender = NULL;
 	GSList *item;
 	GPtrArray *ret;
-	char *user, *sender;
 
 	user = _fprint_device_check_for_username (rdev,
 						  context,
@@ -1263,28 +1234,22 @@ static void fprint_device_list_enrolled_fingers(FprintDevice *rdev,
 						  &error);
 	if (user == NULL) {
 		dbus_g_method_return_error (context, error);
-		g_error_free (error);
 		return;
 	}
 
 	if (_fprint_device_check_polkit_for_action (rdev, context, "net.reactivated.fprint.device.verify", &error) == FALSE) {
-		g_free (user);
 		dbus_g_method_return_error (context, error);
-		g_error_free (error);
 		return;
 	}
 
 	sender = dbus_g_method_get_sender (context);
 	_fprint_device_add_client (rdev, sender);
-	g_free (sender);
 
 	prints = store.discover_prints(priv->dev, user);
-	g_free (user);
 	if (!prints) {
 		g_set_error(&error, FPRINT_ERROR, FPRINT_ERROR_NO_ENROLLED_PRINTS,
 			"Failed to discover prints");
 		dbus_g_method_return_error(context, error);
-		g_error_free (error);
 		return;
 	}
 
@@ -1294,8 +1259,6 @@ static void fprint_device_list_enrolled_fingers(FprintDevice *rdev,
 		g_ptr_array_add (ret, g_strdup (finger_num_to_name (finger_num)));
 	}
 	g_ptr_array_add (ret, NULL);
-
-	g_slist_free(prints);
 
 	dbus_g_method_return(context, g_ptr_array_free (ret, FALSE));
 }
@@ -1382,7 +1345,7 @@ static void fprint_device_delete_enrolled_fingers(FprintDevice *rdev,
 	FprintDevicePrivate *priv = fprint_device_get_instance_private(rdev);
 	g_autoptr(GError) error = NULL;
 	g_autofree char *user = NULL;
-	char *sender;
+	g_autofree char *sender = NULL;
 	gboolean opened;
 
 	g_warning ("The API user should be updated to use DeleteEnrolledFingers2 method!");
@@ -1419,7 +1382,6 @@ static void fprint_device_delete_enrolled_fingers(FprintDevice *rdev,
 
 	sender = dbus_g_method_get_sender (context);
 	_fprint_device_add_client (rdev, sender);
-	g_free (sender);
 
 	if (!opened && fp_device_has_storage (priv->dev))
 		fp_device_open_sync (priv->dev, NULL, NULL);
