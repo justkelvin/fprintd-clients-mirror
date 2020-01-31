@@ -37,7 +37,7 @@ static char **usernames = NULL;
 
 static void create_manager(void)
 {
-	GError *error = NULL;
+	g_autoptr(GError) error = NULL;
 
 	connection = dbus_g_bus_get(DBUS_BUS_SYSTEM, &error);
 	if (connection == NULL) {
@@ -52,9 +52,9 @@ static void create_manager(void)
 
 static DBusGProxy *open_device(const char *username)
 {
-	GError *error = NULL;
-	gchar *path;
 	DBusGProxy *dev;
+	g_autoptr(GError) error = NULL;
+	g_autofree char *path = NULL;
 
 	if (!net_reactivated_Fprint_Manager_get_default_device(manager, &path, &error)) {
 		g_print("list_devices failed: %s\n", error->message);
@@ -72,7 +72,6 @@ static DBusGProxy *open_device(const char *username)
 	dev = dbus_g_proxy_new_for_name(connection, "net.reactivated.Fprint",
 		path, "net.reactivated.Fprint.Device");
 
-	g_free (path);
 
 	if (!net_reactivated_Fprint_Device_claim(dev, username, &error)) {
 		g_print("failed to claim device: %s\n", error->message);
@@ -91,7 +90,7 @@ static void enroll_result(GObject *object, const char *result, gboolean done, vo
 
 static void do_enroll(DBusGProxy *dev)
 {
-	GError *error = NULL;
+	g_autoptr(GError) error = NULL;
 	gboolean enroll_completed = FALSE;
 	gboolean found;
 	guint i;
@@ -108,7 +107,7 @@ static void do_enroll(DBusGProxy *dev)
 		}
 	}
 	if (!found) {
-		GString *s;
+		g_autoptr(GString) s = NULL;
 
 		s = g_string_new (NULL);
 		g_string_append_printf (s, "Invalid finger name '%s'. Name must be one of ", finger_name);
@@ -118,7 +117,6 @@ static void do_enroll(DBusGProxy *dev)
 				g_string_append (s, ", ");
 		}
 		g_warning ("%s", s->str);
-		g_string_free (s, TRUE);
 		exit (1);
 	}
 
@@ -142,7 +140,7 @@ static void do_enroll(DBusGProxy *dev)
 
 static void release_device(DBusGProxy *dev)
 {
-	GError *error = NULL;
+	g_autoptr(GError) error = NULL;
 	if (!net_reactivated_Fprint_Device_release(dev, &error)) {
 		g_print("ReleaseDevice failed: %s\n", error->message);
 		exit (1);

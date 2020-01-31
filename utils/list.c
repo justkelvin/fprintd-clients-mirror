@@ -29,7 +29,7 @@ static DBusGConnection *connection = NULL;
 
 static void create_manager(void)
 {
-	GError *error = NULL;
+	g_autoptr(GError) error = NULL;
 
 	connection = dbus_g_bus_get(DBUS_BUS_SYSTEM, &error);
 	if (connection == NULL) {
@@ -44,9 +44,9 @@ static void create_manager(void)
 
 static void list_fingerprints(DBusGProxy *dev, const char *username)
 {
-	GError *error = NULL;
-	char **fingers;
-	GHashTable *props;
+	g_autoptr(GError) error = NULL;
+	g_auto(GStrv) fingers = NULL;
+	g_autoptr(GHashTable) props = NULL;
 	DBusGProxy *p;
 	guint i;
 
@@ -76,20 +76,17 @@ static void list_fingerprints(DBusGProxy *dev, const char *username)
 		username,
 		g_value_get_string (g_hash_table_lookup (props, "name")),
 		g_value_get_string (g_hash_table_lookup (props, "scan-type")));
-	g_hash_table_destroy (props);
 	g_object_unref (p);
 
 	for (i = 0; fingers[i] != NULL; i++) {
 		g_print(" - #%d: %s\n", i, fingers[i]);
 	}
-
-	g_strfreev (fingers);
 }
 
 static void process_devices(char **argv)
 {
-	GError *error = NULL;
-	GPtrArray *devices;
+	g_autoptr(GPtrArray) devices = NULL;
+	g_autoptr(GError) error = NULL;
 	char *path;
 	guint i;
 
@@ -98,6 +95,8 @@ static void process_devices(char **argv)
 		exit (1);
 	}
 	
+	g_ptr_array_set_free_func (devices, g_free);
+
 	if (devices->len == 0) {
 		g_print("No devices found\n");
 		exit(1);
@@ -125,9 +124,6 @@ static void process_devices(char **argv)
 
 		g_object_unref (dev);
 	}
-	
-	g_ptr_array_foreach(devices, (GFunc) g_free, NULL);
-	g_ptr_array_free(devices, TRUE);
 }
 
 int main(int argc, char **argv)

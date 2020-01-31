@@ -49,8 +49,8 @@ static void create_manager(void)
 
 static DBusGProxy *open_device(const char *username)
 {
-	GError *error = NULL;
-	gchar *path;
+	g_autoptr(GError) error = NULL;
+	g_autofree char *path = NULL;
 	DBusGProxy *dev;
 
 	if (!net_reactivated_Fprint_Manager_get_default_device(manager, &path, &error)) {
@@ -69,8 +69,6 @@ static DBusGProxy *open_device(const char *username)
 	dev = dbus_g_proxy_new_for_name(connection, "net.reactivated.Fprint",
 		path, "net.reactivated.Fprint.Device");
 	
-	g_free (path);
-
 	if (!net_reactivated_Fprint_Device_claim(dev, username, &error)) {
 		g_print("failed to claim device: %s\n", error->message);
 		exit (1);
@@ -81,8 +79,8 @@ static DBusGProxy *open_device(const char *username)
 
 static void find_finger(DBusGProxy *dev, const char *username)
 {
-	GError *error = NULL;
-	char **fingers;
+	g_autoptr(GError) error = NULL;
+	g_auto(GStrv) fingers = NULL;
 	guint i;
 
 	if (!net_reactivated_Fprint_Device_list_enrolled_fingers(dev, username, &fingers, &error)) {
@@ -104,8 +102,6 @@ static void find_finger(DBusGProxy *dev, const char *username)
 		g_free (finger_name);
 		finger_name = g_strdup (fingers[0]);
 	}
-
-	g_strfreev (fingers);
 }
 
 static void verify_result(GObject *object, const char *result, gboolean done, void *user_data)
@@ -123,7 +119,7 @@ static void verify_finger_selected(GObject *object, const char *name, void *user
 
 static void do_verify(DBusGProxy *dev)
 {
-	GError *error = NULL;
+	g_autoptr(GError) error = NULL;
 	gboolean verify_completed = FALSE;
 
 	dbus_g_proxy_add_signal(dev, "VerifyStatus", G_TYPE_STRING, G_TYPE_BOOLEAN, NULL);
@@ -152,7 +148,7 @@ static void do_verify(DBusGProxy *dev)
 
 static void release_device(DBusGProxy *dev)
 {
-	GError *error = NULL;
+	g_autoptr(GError) error = NULL;
 	if (!net_reactivated_Fprint_Device_release(dev, &error)) {
 		g_print("ReleaseDevice failed: %s\n", error->message);
 		exit (1);
@@ -169,7 +165,7 @@ static const GOptionEntry entries[] = {
 int main(int argc, char **argv)
 {
 	GOptionContext *context;
-	GError *err = NULL;
+	g_autoptr(GError) err = NULL;
 	DBusGProxy *dev;
 	const char *username = NULL;
 
@@ -183,7 +179,6 @@ int main(int argc, char **argv)
 
 	if (g_option_context_parse (context, &argc, &argv, &err) == FALSE) {
 		g_print ("couldn't parse command-line options: %s\n", err->message);
-		g_error_free (err);
 		return 1;
 	}
 

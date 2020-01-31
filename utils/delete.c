@@ -29,7 +29,7 @@ static DBusGConnection *connection = NULL;
 
 static void create_manager(void)
 {
-	GError *error = NULL;
+	g_autoptr(GError) error = NULL;
 
 	connection = dbus_g_bus_get(DBUS_BUS_SYSTEM, &error);
 	if (connection == NULL) {
@@ -44,8 +44,8 @@ static void create_manager(void)
 
 static void delete_fingerprints(DBusGProxy *dev, const char *username)
 {
-	GError *error = NULL;
-	GHashTable *props;
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GHashTable) props = NULL;
 	DBusGProxy *p;
 
 	p = dbus_g_proxy_new_from_proxy(dev, "org.freedesktop.DBus.Properties", NULL);
@@ -77,14 +77,13 @@ static void delete_fingerprints(DBusGProxy *dev, const char *username)
 		exit (1);
 	}
 
-	g_hash_table_destroy (props);
 	g_object_unref (p);
 }
 
 static void process_devices(char **argv)
 {
-	GError *error = NULL;
-	GPtrArray *devices;
+	g_autoptr(GError) error = NULL;
+	g_autoptr(GPtrArray) devices = NULL;
 	char *path;
 	guint i;
 
@@ -93,6 +92,8 @@ static void process_devices(char **argv)
 		exit (1);
 	}
 	
+	g_ptr_array_set_free_func (devices, g_free);
+
 	if (devices->len == 0) {
 		g_print("No devices found\n");
 		exit(1);
@@ -120,9 +121,6 @@ static void process_devices(char **argv)
 
 		g_object_unref (dev);
 	}
-	
-	g_ptr_array_foreach(devices, (GFunc) g_free, NULL);
-	g_ptr_array_free(devices, TRUE);
 }
 
 int main(int argc, char **argv)
