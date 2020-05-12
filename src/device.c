@@ -558,7 +558,7 @@ _fprint_device_client_vanished (GDBusConnection *connection,
 		/* The session may have disappeared at this point if the device
 		 * was already closing. */
 		if (priv->session && !fp_device_close_sync (priv->dev, NULL, &error))
-			g_debug ("Error closing device after disconnect: %s", error->message);
+			g_critical ("Error closing device after disconnect: %s", error->message);
 
 		g_clear_pointer(&priv->session, session_data_free);
 	}
