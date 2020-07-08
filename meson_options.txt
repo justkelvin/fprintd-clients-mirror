@@ -1,3 +1,7 @@
+option('daemon',
+    description: 'Build the fprintd daemon',
+    type: 'boolean',
+    value: false)
 option('pam',
     description: 'Build the fprintd PAM module',
     type: 'boolean',

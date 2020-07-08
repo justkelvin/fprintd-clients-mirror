@@ -71,7 +71,7 @@ add_project_arguments(common_cflags, language: 'c')
 glib_dep = dependency('glib-2.0', version: '>=' + glib_min_version)
 gio_dep = dependency('gio-2.0', version: '>=' + glib_min_version)
 gmodule_dep = dependency('gmodule-2.0', version: '>=' + glib_min_version)
-libfprint_dep = dependency('libfprint-2', version: '>=' + libfprint_min_version)
+libfprint_dep = dependency('libfprint-2', version: '>=' + libfprint_min_version, required: get_option('daemon'))
 polkit_gobject_dep = dependency('polkit-gobject-1', version: '>= 0.91')
 dbus_dep = dependency('dbus-1', required: false)
 dbus_glib_dep = dependency('dbus-glib-1')
@@ -120,20 +120,22 @@ pam_wrapper_dep = dependency('pam_wrapper', required: get_option('pam'))
 
 xmllint = find_program('xmllint', required: false)
 python3 = find_program('python3') # No meson without it!
-python3_test_modules = {
-    'cairo': true,
-    'dbus': true,
-    'dbusmock': true,
-    'gi': true,
-    'pypamtest': get_option('pam'),
-}
-python3_available_modules = []
+if get_option('daemon')
+    python3_test_modules = {
+        'cairo': true,
+        'dbus': true,
+        'dbusmock': true,
+        'gi': true,
+        'pypamtest': get_option('pam'),
+    }
+    python3_available_modules = []
 
-foreach module, required : python3_test_modules
-    if required and run_command(python3, '-c', 'import @0@'.format(module)).returncode() != 0
-        error('Python3 module \'' + module + '\' required by test suite not found')
-    endif
-endforeach
+    foreach module, required : python3_test_modules
+        if required and run_command(python3, '-c', 'import @0@'.format(module)).returncode() != 0
+            error('Python3 module \'' + module + '\' required by test suite not found')
+        endif
+    endforeach
+endif
 
 cdata = configuration_data()
 cdata.set_quoted('GETTEXT_PACKAGE', meson.project_name())
@@ -156,7 +158,9 @@ endif
 if get_option('gtk_doc')
     subdir('doc')
 endif
-subdir('tests')
+if get_option('daemon')
+    subdir('tests')
+endif
 subdir('po')
 
 output = []
@@ -174,6 +178,7 @@ if get_option('pam')
     output += '  PAM module directory: ' + pam_modules_dir
 endif
 output += '\nOptional features:\n'
+output += '  DBus daemon: ' + get_option('daemon').to_string()
 output += '  PAM module: ' + pam_dep.found().to_string()
 output += '  Manuals: ' + get_option('man').to_string()
 output += '  GTK Doc: ' + get_option('gtk_doc').to_string()

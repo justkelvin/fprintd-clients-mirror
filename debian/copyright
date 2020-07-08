@@ -1,6 +1,6 @@
 Format: http://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: fprintd-clients
-Upstream-Contact: viktor.dragomiretskyy@gmail.com
+Upstream-Name: fprintd
+Upstream-Contact: fprint@lists.freedesktop.org
 Source: https://gitlab.freedesktop.org/uunicorn/fprintd/
 
 Files: *

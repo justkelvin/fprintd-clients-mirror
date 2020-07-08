@@ -1,6 +1,5 @@
-fprintd-clients (1.90.1-2~ppa1~ubuntu18.04.3) bionic; urgency=medium
+fprintd-clients (1.90.1-1ubuntu3) eoan; urgency=medium
 
-  [ uunicorn ]
   * Repackage upstream with DBus clients only (no fprintd daemon itself)
 
  -- uunicorn <viktor.dragomiretskyy@gmail.com>  Wed, 08 Jul 2020 22:02:22 +1200

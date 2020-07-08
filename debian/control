@@ -6,7 +6,6 @@ XSBC-Original-Maintainer: FingerForce Team <fingerforce-devel@lists.alioth.debia
 Build-Depends: debhelper-compat (= 12),
                libdbus-1-dev,
                libdbus-glib-1-dev,
-               libfprint-2-dev (>= 1:1.90.0),
                libglib2.0-dev (>= 2.56),
                libpam0g-dev,
                libpolkit-gobject-1-dev,
@@ -31,6 +30,10 @@ Vcs-Browser: https://gitlab.freedesktop.org/uunicorn/fprintd/
 Package: fprintd-clients
 Architecture: any
 Section: admin
+Replaces: libpam-fprintd
+Conflicts: libpam-fprintd
+Breaks: libpam-fprintd
+Suggests: open-fprintd
 Depends: libpam-runtime (>= 1.1.3-2~),
          ${misc:Depends},
          ${shlibs:Depends}

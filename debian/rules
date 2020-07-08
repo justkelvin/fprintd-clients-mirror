@@ -11,14 +11,15 @@ CONFIG_ARGS = -Dpam=true
 override_dh_auto_configure:
 	dh_auto_configure -- $(CONFIG_ARGS)
 
+# We have a single binary package. Install into debian/tmp/ so that we can cherry-pick which files we want
+override_dh_auto_install-arch:
+	dh_auto_install --destdir=debian/tmp/
+
 override_dh_install-arch:
 	dh_install -a
 	# Arch-qualify pam-configs
 	rename 's|(.*)/(.*)$$|$$1/$$2.$(DEB_HOST_ARCH)|' debian/libpam-fprintd/usr/share/pam-configs/*
 	sed -e 's/#DEB_HOST_ARCH#/$(DEB_HOST_ARCH)/g' debian/prerm > debian/libpam-fprintd.prerm.$(DEB_HOST_ARCH)
-
-override_dh_missing:
-	dh_missing --fail-missing
 
 override_dh_clean:
 	rm -f debian/libpam-fprintd.prerm.*
