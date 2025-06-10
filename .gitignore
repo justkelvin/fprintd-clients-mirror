@@ -9,3 +9,5 @@
 /.gitignore
 /_build
 /tags
+/debian/files
+/.pc

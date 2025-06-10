@@ -1,1 +1,2 @@
 make-daemon-optional.patch
+fix-i18n-merge_file-params.patch

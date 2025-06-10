@@ -1,3 +1,9 @@
+fprintd-clients (1.90.1-1ubuntu5) noble; urgency=medium
+
+  * switch to noble
+
+ -- unicorn <viktor.dragomiretskyy@gmail.com>  Mon, 09 Jun 2025 21:36:58 +1200
+
 fprintd-clients (1.90.1-1ubuntu3) eoan; urgency=medium
 
   * Repackage upstream with DBus clients only (no fprintd daemon itself)
